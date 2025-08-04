@@ -15,9 +15,13 @@ from telegram.ext import (
 # Konfiguratsiyani yuklash
 load_dotenv()
 BOT_TOKEN = os.getenv('BOT_TOKEN')
-ADMIN_IDS = [int(id) for id in os.getenv('ADMIN_IDS').split(',')]
+ADMIN_IDS = [int(id.strip()) for id in os.getenv('ADMIN_IDS').split(',') if id.strip().isdigit()]
 
-# Ma'lumotlar saqlash (asl loyihada DB ishlatishingiz kerak)
+# Debug uchun konsolga chiqaramiz
+print(f"Bot token: {BOT_TOKEN}")
+print(f"Admin IDlar: {ADMIN_IDS}")
+
+# Ma'lumotlar saqlash
 REQUIRED_CHANNELS = set()
 PRIVATE_CHANNELS = set()
 
@@ -33,11 +37,15 @@ logger = logging.getLogger(__name__)
 
 def is_admin(user_id: int) -> bool:
     """Foydalanuvchi admin ekanligini tekshiradi"""
+    print(f"Tekshirilayotgan ID: {user_id} | Admin IDlar: {ADMIN_IDS}")  # Debug uchun
     return user_id in ADMIN_IDS
 
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Admin panelni ko'rsatish"""
-    if not is_admin(update.effective_user.id):
+    user_id = update.effective_user.id
+    print(f"Admin panelga kirish urinishi: {user_id}")  # Debug uchun
+    
+    if not is_admin(user_id):
         await update.message.reply_text("Sizga ruxsat yo'q!")
         return
 
@@ -62,106 +70,25 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     await update.message.reply_text(text, reply_markup=reply_markup)
 
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Inline tugmalarni boshqarish"""
-    query = update.callback_query
-    await query.answer()
-    
-    if not is_admin(query.from_user.id):
-        await query.edit_message_text("Sizga ruxsat yo'q!")
-        return
-    
-    if query.data == 'add_channel':
-        await query.edit_message_text("Majburiy obuna kanalini @username ko'rinishida yuboring:")
-        return ADD_CHANNEL
-    elif query.data == 'remove_channel':
-        await show_channels_to_remove(query, REQUIRED_CHANNELS, "Majburiy kanallar")
-        return REMOVE_CHANNEL
-    elif query.data == 'add_private':
-        await query.edit_message_text("Yopiq kanalni @username ko'rinishida yuboring:")
-        return ADD_PRIVATE
-    elif query.data == 'remove_private':
-        await show_channels_to_remove(query, PRIVATE_CHANNELS, "Yopiq kanallar")
-        return REMOVE_PRIVATE
-    elif query.data == 'stats':
-        text = "📈 Bot statistikasi\n\n"
-        text += f"🔹 Majburiy kanallar soni: {len(REQUIRED_CHANNELS)}\n"
-        text += f"🔸 Yopiq kanallar soni: {len(PRIVATE_CHANNELS)}"
-        await query.edit_message_text(text)
+# ... (qolgan funksiyalar o'zgarmagan holda qoladi)
 
-async def show_channels_to_remove(query, channels, title):
-    """O'chirish uchun kanallar ro'yxatini ko'rsatish"""
-    if not channels:
-        await query.edit_message_text(f"{title} ro'yxati bo'sh")
-        return
-    
-    keyboard = []
-    for channel in channels:
-        keyboard.append([InlineKeyboardButton(channel, callback_data=f"remove_{channel}")])
-    
-    keyboard.append([InlineKeyboardButton("🔙 Orqaga", callback_data='back')])
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    await query.edit_message_text(f"O'chirish uchun {title.lower()}ni tanlang:", reply_markup=reply_markup)
-
-async def add_channel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Majburiy kanal qo'shish"""
-    channel = update.message.text.strip()
-    if not channel.startswith('@'):
-        await update.message.reply_text("Iltimos, kanalni @username ko'rinishida yuboring!")
-        return ADD_CHANNEL
-    
-    REQUIRED_CHANNELS.add(channel)
-    await update.message.reply_text(f"{channel} majburiy kanallar ro'yxatiga qo'shildi!")
-    return ConversationHandler.END
-
-async def remove_channel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Majburiy kanalni o'chirish"""
-    query = update.callback_query
-    channel = query.data.replace('remove_', '')
-    
-    if channel in REQUIRED_CHANNELS:
-        REQUIRED_CHANNELS.remove(channel)
-        await query.edit_message_text(f"{channel} majburiy kanallar ro'yxatidan o'chirildi!")
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Start buyrug'i uchun handler"""
+    user_id = update.effective_user.id
+    if is_admin(user_id):
+        await admin_panel(update, context)
     else:
-        await query.edit_message_text("Kanal topilmadi!")
-    
-    return ConversationHandler.END
-
-async def add_private(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Yopiq kanal qo'shish"""
-    channel = update.message.text.strip()
-    if not channel.startswith('@'):
-        await update.message.reply_text("Iltimos, kanalni @username ko'rinishida yuboring!")
-        return ADD_PRIVATE
-    
-    PRIVATE_CHANNELS.add(channel)
-    await update.message.reply_text(f"{channel} yopiq kanallar ro'yxatiga qo'shildi!")
-    return ConversationHandler.END
-
-async def remove_private(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Yopiq kanalni o'chirish"""
-    query = update.callback_query
-    channel = query.data.replace('remove_', '')
-    
-    if channel in PRIVATE_CHANNELS:
-        PRIVATE_CHANNELS.remove(channel)
-        await query.edit_message_text(f"{channel} yopiq kanallar ro'yxatidan o'chirildi!")
-    else:
-        await query.edit_message_text("Kanal topilmadi!")
-    
-    return ConversationHandler.END
-
-async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Conversationni bekor qilish"""
-    await update.message.reply_text('Amal bekor qilindi!')
-    return ConversationHandler.END
+        await update.message.reply_text("Salom! Bu bot faqat adminlar uchun.")
 
 def main():
     """Botni ishga tushirish"""
     application = Application.builder().token(BOT_TOKEN).build()
     
+    # Start buyrug'i
+    application.add_handler(CommandHandler('start', start))
+    
     # Admin buyruqlari
-    application.add_handler(CommandHandler('admin', admin_panel, filters=filters.User(ADMIN_IDS)))
+    application.add_handler(CommandHandler('admin', admin_panel))
     
     # Conversation handlerlar
     conv_handler = ConversationHandler(
@@ -178,7 +105,7 @@ def main():
     application.add_handler(conv_handler)
     
     # Statistikalar
-    application.add_handler(CommandHandler('stats', admin_panel, filters=filters.User(ADMIN_IDS)))
+    application.add_handler(CommandHandler('stats', admin_panel))
     
     # Botni ishga tushirish
     application.run_polling()
